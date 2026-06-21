@@ -1,0 +1,91 @@
+{
+  "scenarios": [
+    {
+      "key": "equal_rtt",
+      "title": "Equal RTT (two 40 ms flows) \u2014 fairness baseline",
+      "figure": "cwnd_equal_rtt.png",
+      "results": [
+        {
+          "algo": "reno",
+          "fairness_jain": 1.0,
+          "utilization": 0.9736,
+          "throughput_pps": {
+            "flow0": 486.79,
+            "flow1": 486.79
+          },
+          "capacity_pps": 1000.0,
+          "buffer_pkts": 40.0
+        },
+        {
+          "algo": "cubic",
+          "fairness_jain": 1.0,
+          "utilization": 0.9794,
+          "throughput_pps": {
+            "flow0": 489.73,
+            "flow1": 489.71
+          },
+          "capacity_pps": 1000.0,
+          "buffer_pkts": 40.0
+        }
+      ]
+    },
+    {
+      "key": "mixed_rtt",
+      "title": "Mixed RTT (20 ms vs 80 ms) \u2014 RTT-fairness",
+      "figure": "cwnd_mixed_rtt.png",
+      "results": [
+        {
+          "algo": "reno",
+          "fairness_jain": 0.7731,
+          "utilization": 0.9836,
+          "throughput_pps": {
+            "flow0": 758.23,
+            "flow1": 225.41
+          },
+          "capacity_pps": 1000.0,
+          "buffer_pkts": 80.0
+        },
+        {
+          "algo": "cubic",
+          "fairness_jain": 0.8257,
+          "utilization": 0.9849,
+          "throughput_pps": {
+            "flow0": 718.67,
+            "flow1": 266.23
+          },
+          "capacity_pps": 1000.0,
+          "buffer_pkts": 80.0
+        }
+      ]
+    },
+    {
+      "key": "high_bdp",
+      "title": "High BDP (8000 pkt/s, 40 ms) \u2014 CUBIC's concave/convex probe",
+      "figure": "cwnd_high_bdp.png",
+      "results": [
+        {
+          "algo": "reno",
+          "fairness_jain": 0.9999,
+          "utilization": 0.9961,
+          "throughput_pps": {
+            "flow0": 4027.67,
+            "flow1": 3941.43
+          },
+          "capacity_pps": 8000.0,
+          "buffer_pkts": 320.0
+        },
+        {
+          "algo": "cubic",
+          "fairness_jain": 0.8995,
+          "utilization": 0.9943,
+          "throughput_pps": {
+            "flow0": 5306.46,
+            "flow1": 2648.06
+          },
+          "capacity_pps": 8000.0,
+          "buffer_pkts": 320.0
+        }
+      ]
+    }
+  ]
+}
