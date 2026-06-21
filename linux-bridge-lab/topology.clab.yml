@@ -1,0 +1,129 @@
+# =============================================================================
+# linux-bridge-lab  —  topology.clab.yml   (CSCA 5073)
+# =============================================================================
+# WHAT THIS TOPOLOGY IS
+#   One Linux "switch" node (sw1) and four "host" nodes (h1..h4). sw1 will run a
+#   software Linux bridge (br0) created by scripts/setup-bridge.sh. All four
+#   hosts sit in ONE Layer-2 broadcast domain (10.20.0.0/24) and reach each
+#   other purely via br0 — there is NO L3 router and NO routing in this lab.
+#
+# WHY THESE CHOICES
+#   * kind: linux + image network-multitool  — a plain Linux netns we fully
+#     control with iproute2 (ip link / bridge). network-multitool ships
+#     iproute2, tcpdump, iputils-ping, etc., which is exactly the toolset this
+#     lab demonstrates. Using the same image for the switch and the hosts keeps
+#     the lab dependency-free (one image to pull).
+#   * sw1 interfaces are intentionally left UNCONFIGURED here. The bridge script
+#     enslaves eth1..eth4 to br0; giving them IPs would defeat the L2 demo.
+#   * Host IPs + deterministic MACs are set per-node via "exec:" so the topology
+#     is self-describing and conforms to ARCHITECTURE.md section 3.4 exactly.
+#
+# ADDRESS PLAN  (ARCHITECTURE.md section 3.4 — single source of truth)
+#   sw1  bridge br0      — no IP (L2 only)
+#   h1   10.20.0.11/24   MAC 00:00:00:00:00:01
+#   h2   10.20.0.12/24   MAC 00:00:00:00:00:02
+#   h3   10.20.0.13/24   MAC 00:00:00:00:00:03
+#   h4   10.20.0.14/24   MAC 00:00:00:00:00:04
+#
+# LINKS  (ARCHITECTURE.md section 3.4)
+#   sw1:eth1 <-> h1:eth1
+#   sw1:eth2 <-> h2:eth1
+#   sw1:eth3 <-> h3:eth1
+#   sw1:eth4 <-> h4:eth1
+#
+# ASCII TOPOLOGY
+#
+#        h1 (.11)          h2 (.12)
+#           \                /
+#         eth1            eth1
+#            \            /
+#             eth1     eth2
+#              [   sw1 / br0   ]   <-- Linux bridge, L2 only, no IP
+#             eth4     eth3
+#            /            \
+#         eth1            eth1
+#           /                \
+#        h4 (.14)          h3 (.13)
+#
+# All four hosts share broadcast domain 10.20.0.0/24.
+#
+# PREREQUISITE: this file runs only on Linux + Docker + containerlab. It cannot
+# be deployed on the author's Windows machine (see README.md "Honest framing").
+# =============================================================================
+
+name: linux-bridge-lab
+
+topology:
+  # ---------------------------------------------------------------------------
+  # Defaults shared by every node so we don't repeat the image five times.
+  # ---------------------------------------------------------------------------
+  defaults:
+    kind: linux
+
+  kinds:
+    linux:
+      # network-multitool: a small, well-known Linux toolbox image that bundles
+      # iproute2, bridge-utils-equivalents, tcpdump and ping — everything the
+      # bridge/verify/capture scripts need.
+      image: ghcr.io/srl-labs/network-multitool
+
+  nodes:
+    # -------------------------------------------------------------------------
+    # sw1 — the Layer-2 switch. We deliberately do NOT configure its eth1..eth4
+    # here; scripts/setup-bridge.sh adds br0 and enslaves those ports. We only
+    # make sure IPv4 forwarding stays OFF (it is a bridge, not a router) and
+    # that interfaces are administratively up so the script can enslave them.
+    # -------------------------------------------------------------------------
+    sw1:
+      exec:
+        # Be explicit that sw1 is L2-only: disable L3 forwarding. (A bridge
+        # forwards frames in the kernel bridge module, not via ip_forward.)
+        - sysctl -w net.ipv4.ip_forward=0
+        # Bring the data-plane ports up so they can later be enslaved to br0.
+        # (No IP addresses — that is the whole point of an L2 switch port.)
+        - ip link set dev eth1 up
+        - ip link set dev eth2 up
+        - ip link set dev eth3 up
+        - ip link set dev eth4 up
+
+    # -------------------------------------------------------------------------
+    # h1..h4 — end hosts. Each gets a deterministic MAC (suffix :01..:04) and a
+    # /24 address in the shared bridge segment. Hosts do L3 to each other ONLY
+    # because they are in the same subnet; the actual frame delivery is L2 via
+    # br0 on sw1. Setting fixed MACs makes the "bridge fdb show" output in the
+    # README deterministic and easy to read.
+    # -------------------------------------------------------------------------
+    h1:
+      exec:
+        - ip link set dev eth1 down
+        - ip link set dev eth1 address 00:00:00:00:00:01   # deterministic MAC, suffix :01
+        - ip link set dev eth1 up
+        - ip addr add 10.20.0.11/24 dev eth1               # ARCHITECTURE.md 3.4
+    h2:
+      exec:
+        - ip link set dev eth1 down
+        - ip link set dev eth1 address 00:00:00:00:00:02   # suffix :02
+        - ip link set dev eth1 up
+        - ip addr add 10.20.0.12/24 dev eth1
+    h3:
+      exec:
+        - ip link set dev eth1 down
+        - ip link set dev eth1 address 00:00:00:00:00:03   # suffix :03
+        - ip link set dev eth1 up
+        - ip addr add 10.20.0.13/24 dev eth1
+    h4:
+      exec:
+        - ip link set dev eth1 down
+        - ip link set dev eth1 address 00:00:00:00:00:04   # suffix :04
+        - ip link set dev eth1 up
+        - ip addr add 10.20.0.14/24 dev eth1
+
+  # ---------------------------------------------------------------------------
+  # Links: one cable from each host's eth1 into a dedicated sw1 port. These are
+  # the four "switch ports" the bridge will forward between.
+  # ---------------------------------------------------------------------------
+  links:
+    - endpoints: ["sw1:eth1", "h1:eth1"]   # switch port 1  -> h1
+    - endpoints: ["sw1:eth2", "h2:eth1"]   # switch port 2  -> h2
+    - endpoints: ["sw1:eth3", "h3:eth1"]   # switch port 3  -> h3
+    - endpoints: ["sw1:eth4", "h4:eth1"]   # switch port 4  -> h4
