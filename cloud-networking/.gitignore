@@ -1,0 +1,19 @@
+# Terraform working/local artifacts — never commit these.
+# The provider cache and any state are environment-specific or sensitive.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+
+# Real variable values may contain a project ID / secrets. Commit only the
+# example; keep your own terraform.tfvars local.
+terraform.tfvars
+*.auto.tfvars
+
+# Dependency lock file: NOT committed here. It is generated on Windows during dev
+# but CI runs on Linux, and a lock missing the linux_amd64 hashes would break
+# `terraform init`. CI regenerates it fresh each run (`terraform init -backend=false`).
+# To commit it instead, run `terraform providers lock -platform=linux_amd64 \
+# -platform=windows_amd64` so it carries hashes for both, then un-ignore it.
+.terraform.lock.hcl

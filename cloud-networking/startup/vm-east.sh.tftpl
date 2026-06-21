@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# ===========================================================================
+# Startup script for vm-east — VXLAN overlay endpoint.
+#
+# Rendered by Terraform's templatefile() with these variables:
+#   peer_underlay_ip = ${peer_underlay_ip}   (vm-west's UNDERLAY IP)
+#   local_overlay_ip = ${local_overlay_ip}   (this VM's vxlan0 address)
+#   overlay_prefix   = /${overlay_prefix}     (overlay segment prefix length)
+#   vxlan_vni        = ${vxlan_vni}           (VXLAN Network Identifier)
+#   vxlan_port       = ${vxlan_port}          (VXLAN UDP destination port)
+#
+# WHAT: brings up a point-to-point VXLAN tunnel to vm-west and addresses it on
+#       the 10.200.0.0/24 overlay segment.
+# WHY:  VXLAN (RFC 7348) tunnels L2 frames inside UDP. Here it stitches the two
+#       VMs into one overlay L2 segment that rides on top of the peered L3
+#       underlay. Debian 12 ships iproute2, so no package install is needed.
+# ===========================================================================
+set -euxo pipefail
+
+# eth0 is the primary NIC on a single-interface GCE VM; the VXLAN device uses it
+# as its underlay transport ("dev eth0"). The "remote" is the peer VM's UNDERLAY
+# IP, reachable because of the VPC peering between vpc-east and vpc-west.
+UNDERLAY_DEV="eth0"
+PEER_UNDERLAY_IP="${peer_underlay_ip}"
+LOCAL_OVERLAY_IP="${local_overlay_ip}"
+OVERLAY_PREFIX="${overlay_prefix}"
+VNI="${vxlan_vni}"
+VXLAN_PORT="${vxlan_port}"
+
+# Remove any stale device from a previous boot so this script is idempotent.
+ip link del vxlan0 2>/dev/null || true
+
+# Create the VXLAN interface:
+#   id      -> the VNI (segment identifier; both ends MUST match)
+#   dev     -> underlay NIC used to send/receive the encapsulated UDP
+#   dstport -> UDP port for encapsulation (4789, the IANA VXLAN port)
+#   remote  -> the single peer endpoint (point-to-point, no multicast needed)
+ip link add vxlan0 type vxlan id "$VNI" dev "$UNDERLAY_DEV" dstport "$VXLAN_PORT" remote "$PEER_UNDERLAY_IP"
+
+# Set the overlay MTU explicitly: GCP VPC NICs default to 1460 (not 1500), and
+# VXLAN adds 50 bytes of encapsulation, so the overlay MTU is 1460 - 50 = 1410.
+# Pinning it avoids silent fragmentation/black-holing of full-size overlay packets.
+ip link set vxlan0 mtu 1410
+
+# Address the overlay interface (10.200.0.1/24 on vm-east) and bring it up.
+ip addr add "$LOCAL_OVERLAY_IP/$OVERLAY_PREFIX" dev vxlan0
+ip link set vxlan0 up
+
+# Show the result in the serial console log for easy verification.
+ip -d link show vxlan0 || true
+ip addr show vxlan0 || true
+
+echo "vxlan0 up: $LOCAL_OVERLAY_IP/$OVERLAY_PREFIX (VNI $VNI -> remote $PEER_UNDERLAY_IP:$VXLAN_PORT)"
