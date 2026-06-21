@@ -1,0 +1,8 @@
+# Runtime dependencies for the Python components (congestion-control-sim).
+# The python-bgp-router uses only the standard library.
+numpy>=1.26
+matplotlib>=3.8
+
+# Dev / CI tooling
+pytest>=8.0
+ruff>=0.6

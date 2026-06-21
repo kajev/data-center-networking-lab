@@ -1,0 +1,11 @@
+# Normalize line endings. The labs run on Linux, so shell scripts, configs, and
+# templates must stay LF even when developed/checked out on Windows.
+* text=auto eol=lf
+
+*.sh    text eol=lf
+*.tftpl text eol=lf
+*.conf  text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+
+*.png binary

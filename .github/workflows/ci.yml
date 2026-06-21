@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    name: Lint, test & sim smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Unit tests (pytest)
+        run: pytest
+
+      - name: Simulation smoke run
+        run: |
+          cd congestion-control-sim
+          python congestion_sim.py --suite --out-dir /tmp/sim-out
+          test -f /tmp/sim-out/metrics.json
+
+      - name: Upload sim metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-metrics
+          path: /tmp/sim-out/metrics.json
+          if-no-files-found: warn
+
+  terraform:
+    name: Terraform fmt & validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.8"
+
+      - name: Format check
+        working-directory: cloud-networking
+        run: terraform fmt -check -recursive
+
+      - name: Init (no backend) & validate
+        working-directory: cloud-networking
+        run: |
+          terraform init -backend=false
+          terraform validate

@@ -1,0 +1,17 @@
+[tool.pytest.ini_options]
+# Both Python components live in their own top-level folders; expose them on the
+# import path so `import congestion_sim` and `import bgp_router` work from tests.
+pythonpath = ["congestion-control-sim", "python-bgp-router"]
+testpaths = ["congestion-control-sim/tests", "python-bgp-router/tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["**/.terraform"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = [
+    "E501",  # line length is enforced loosely; long comments/tables are fine
+]
