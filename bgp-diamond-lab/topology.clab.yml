@@ -1,0 +1,114 @@
+# =============================================================================
+# bgp-diamond-lab  —  containerlab topology  (CSCA 5073)
+# =============================================================================
+# Four routers (rtrA..rtrD) running BIRD 2.x in a "diamond" with a B-C cross-link.
+# Addressing is the single source of truth in ../ARCHITECTURE.md section 3 — every
+# IP/AS below matches it exactly.
+#
+#   AS:   rtrA 65001   rtrB 65002   rtrC 65003   rtrD 65004
+#   /30 links (near .1 / far .2):
+#     A-B 10.0.12.0/30   A:eth1 <-> B:eth1
+#     A-C 10.0.13.0/30   A:eth2 <-> C:eth1
+#     B-C 10.0.23.0/30   B:eth3 <-> C:eth3   (the added cross-peering)
+#     B-D 10.0.24.0/30   B:eth2 <-> D:eth1   (the link we cut in the demo)
+#     C-D 10.0.34.0/30   C:eth2 <-> D:eth2
+#   customer /24s live on a per-node dummy0: 10.10.{1,2,3,4}.0/24
+#
+# HOW STARTUP WORKS (important):
+#   containerlab brings the container up first; the pierky/bird entrypoint
+#   launches the BIRD daemon immediately (reading the mounted /etc/bird/bird.conf).
+#   At that instant the eth* interfaces have no IPs and dummy0 doesn't exist yet,
+#   so BGP sessions can't come up. We therefore:
+#     (a) add the /30 address on each interface,
+#     (b) create dummy0 and put the customer /24 on it,
+#     (c) run `birdc configure` so BIRD re-scans interfaces and the `direct` +
+#         `bgp` protocols attach now that the addresses exist.
+#   The `exec` commands below run after the node starts, in order.
+#
+# NOTE: requires Linux + Docker + containerlab. It cannot run on the author's
+# Windows host directly (documented in README.md). Deploy with:
+#     sudo containerlab deploy -t topology.clab.yml
+# =============================================================================
+
+name: bgp-diamond
+
+topology:
+  # ---- shared defaults for all nodes ----------------------------------------
+  defaults:
+    kind: linux
+    image: pierky/bird:latest   # BIRD 2.x; reads /etc/bird/bird.conf
+
+  nodes:
+    # ----------------------- rtrA (AS 65001) -------------------------------
+    rtrA:
+      binds:
+        # mount this node's BIRD config to the path the image reads
+        - configs/rtrA/bird.conf:/etc/bird/bird.conf
+      exec:
+        # /30 uplinks
+        - ip addr add 10.0.12.1/30 dev eth1   # -> rtrB
+        - ip addr add 10.0.13.1/30 dev eth2   # -> rtrC
+        - ip link set eth1 up
+        - ip link set eth2 up
+        # customer prefix on a dummy loopback interface
+        - ip link add dummy0 type dummy
+        - ip addr add 10.10.1.1/24 dev dummy0
+        - ip link set dummy0 up
+        # now that addresses exist, have BIRD reload and attach protocols
+        - birdc configure
+
+    # ----------------------- rtrB (AS 65002) -------------------------------
+    rtrB:
+      binds:
+        - configs/rtrB/bird.conf:/etc/bird/bird.conf
+      exec:
+        - ip addr add 10.0.12.2/30 dev eth1   # -> rtrA
+        - ip addr add 10.0.24.1/30 dev eth2   # -> rtrD (link we cut)
+        - ip addr add 10.0.23.1/30 dev eth3   # -> rtrC (cross-link)
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - ip link add dummy0 type dummy
+        - ip addr add 10.10.2.1/24 dev dummy0
+        - ip link set dummy0 up
+        - birdc configure
+
+    # ----------------------- rtrC (AS 65003) -------------------------------
+    rtrC:
+      binds:
+        - configs/rtrC/bird.conf:/etc/bird/bird.conf
+      exec:
+        - ip addr add 10.0.13.2/30 dev eth1   # -> rtrA
+        - ip addr add 10.0.34.1/30 dev eth2   # -> rtrD
+        - ip addr add 10.0.23.2/30 dev eth3   # -> rtrB (cross-link)
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - ip link add dummy0 type dummy
+        - ip addr add 10.10.3.1/24 dev dummy0
+        - ip link set dummy0 up
+        - birdc configure
+
+    # ----------------------- rtrD (AS 65004) -------------------------------
+    rtrD:
+      binds:
+        - configs/rtrD/bird.conf:/etc/bird/bird.conf
+      exec:
+        - ip addr add 10.0.24.2/30 dev eth1   # -> rtrB (link we cut)
+        - ip addr add 10.0.34.2/30 dev eth2   # -> rtrC
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link add dummy0 type dummy
+        - ip addr add 10.10.4.1/24 dev dummy0
+        - ip link set dummy0 up
+        - birdc configure
+
+  # ---- physical links (veth pairs); endpoints are <node>:<interface> --------
+  # The interface naming here MUST match the `exec` IP assignments above and the
+  # neighbor IPs in each bird.conf.
+  links:
+    - endpoints: ["rtrA:eth1", "rtrB:eth1"]   # A-B  10.0.12.0/30
+    - endpoints: ["rtrA:eth2", "rtrC:eth1"]   # A-C  10.0.13.0/30
+    - endpoints: ["rtrB:eth3", "rtrC:eth3"]   # B-C  10.0.23.0/30  (cross-peering)
+    - endpoints: ["rtrB:eth2", "rtrD:eth1"]   # B-D  10.0.24.0/30  (cut in demo)
+    - endpoints: ["rtrC:eth2", "rtrD:eth2"]   # C-D  10.0.34.0/30
